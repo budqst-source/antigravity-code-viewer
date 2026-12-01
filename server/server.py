@@ -65,6 +65,7 @@ EXT_LANGUAGE_MAP = {
 
 DEFAULT_PREFS = {
     "theme": "tokyo-night",
+    "customThemes": {},
     "fontFamily": "Cascadia Code",
     "customFont": "",
     "fontSize": 14,
@@ -452,6 +453,7 @@ class CodeViewerServer:
         prefs = self.get_preferences()
         allowed_keys = {
             "theme",
+            "customThemes",
             "fontFamily",
             "customFont",
             "fontSize",
@@ -576,6 +578,7 @@ class CodeViewerServer:
                     "type": "object",
                     "properties": {
                         "theme": {"type": "string"},
+                        "customThemes": {"type": "object"},
                         "fontFamily": {"type": "string"},
                         "customFont": {"type": "string"},
                         "fontSize": {"type": "number"},

@@ -3,13 +3,20 @@ import {
   applyDocumentTheme,
   applyHostStyleVariables,
 } from "@modelcontextprotocol/ext-apps/app-with-deps";
-import { THEMES, FONT_FAMILIES } from "./themes.js";
+import {
+  THEMES,
+  FONT_FAMILIES,
+  THEME_COLOR_FIELDS,
+  resolveTheme,
+  hexToRgba,
+} from "./themes.js";
 import { highlightLines, parseUnifiedDiff } from "./highlighter.js";
 
 const PREFS_STORAGE_KEY = "antigravity.codeViewer.prefs.v1";
 
 const DEFAULT_PREFS = {
   theme: "tokyo-night",
+  customThemes: {},
   fontFamily: "Cascadia Code",
   customFont: "",
   fontSize: 14,
@@ -26,6 +33,7 @@ const state = {
   listing: null,
   sidebarTab: "files", // "files" | "changes"
   sidebarCollapsed: false,
+  customizerOpen: false,
   filterText: "",
   mode: "file", // "file" | "diff"
   stagedDiff: false,
@@ -84,9 +92,150 @@ function resolveFontStack(prefs) {
   return found ? found.stack : FONT_FAMILIES[0].stack;
 }
 
+function buildThemeOptionsHtml(customThemes = {}) {
+  const std = Object.values(THEMES).filter((t) => t.group !== "high-contrast");
+  const hc = Object.values(THEMES).filter((t) => t.group === "high-contrast");
+  const customList = Object.entries(customThemes || {}).map(([id, t]) => ({
+    id,
+    label: t?.label || id,
+  }));
+
+  const renderOpts = (arr) =>
+    arr.map((t) => `<option value="${escapeText(t.id)}">${escapeText(t.label)}</option>`).join("");
+
+  let html = `<optgroup label="Standard Themes">${renderOpts(std)}</optgroup>`;
+  html += `<optgroup label="High Contrast">${renderOpts(hc)}</optgroup>`;
+  if (customList.length) {
+    html += `<optgroup label="Custom Themes">${renderOpts(customList)}</optgroup>`;
+  }
+  return html;
+}
+
+function renderThemeSelectOptions() {
+  const themeSelect = document.getElementById("theme-select");
+  if (!themeSelect) return;
+  themeSelect.innerHTML = buildThemeOptionsHtml(state.prefs.customThemes);
+}
+
+function ensureEditableCustomTheme() {
+  const active = resolveTheme(state.prefs.theme, state.prefs.customThemes);
+  if (active.isCustom) return active.id;
+  return cloneCurrentTheme(active);
+}
+
+function cloneCurrentTheme(sourceTheme = null) {
+  const src = sourceTheme || resolveTheme(state.prefs.theme, state.prefs.customThemes);
+  const customThemes = { ...(state.prefs.customThemes || {}) };
+  const baseLabel = String(src.label || "Theme").replace(/\s*\(Custom(?:\s+\d+)?\)$/i, "");
+  let n = 1;
+  let candidateLabel = `${baseLabel} (Custom)`;
+  const existingLabels = new Set(Object.values(customThemes).map((t) => t?.label));
+  while (existingLabels.has(candidateLabel)) {
+    n += 1;
+    candidateLabel = `${baseLabel} (Custom ${n})`;
+  }
+  const id = `custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  customThemes[id] = {
+    label: candidateLabel,
+    kind: src.kind === "light" ? "light" : "dark",
+    vars: { ...src.vars },
+  };
+  persistPrefs({ customThemes, theme: id });
+  setStatus(`Created custom theme "${candidateLabel}"`);
+  return id;
+}
+
+function updateCustomThemeColor(varKey, rawColor) {
+  const id = ensureEditableCustomTheme();
+  const customThemes = { ...(state.prefs.customThemes || {}) };
+  const entry = { ...(customThemes[id] || {}) };
+  const vars = { ...(entry.vars || {}) };
+  vars[varKey] = rawColor;
+  if (varKey === "--diff-add-fg") vars["--diff-add-bg"] = hexToRgba(rawColor, 0.18);
+  if (varKey === "--diff-del-fg") vars["--diff-del-bg"] = hexToRgba(rawColor, 0.18);
+  if (varKey === "--diff-hunk-fg") vars["--diff-hunk-bg"] = hexToRgba(rawColor, 0.18);
+  entry.vars = vars;
+  customThemes[id] = entry;
+  persistPrefs({ customThemes });
+}
+
+function renderCustomizer() {
+  const panel = document.getElementById("theme-customizer");
+  const toggleBtn = document.getElementById("customize-theme-btn");
+  if (toggleBtn) toggleBtn.classList.toggle("active", state.customizerOpen);
+  if (!panel) return;
+  panel.classList.toggle("hidden", !state.customizerOpen);
+  if (!state.customizerOpen) return;
+
+  const active = resolveTheme(state.prefs.theme, state.prefs.customThemes);
+  const nameInput = document.getElementById("customizer-name-input");
+  if (nameInput && document.activeElement !== nameInput) {
+    nameInput.value = active.label || active.id;
+  }
+  const kindSelect = document.getElementById("customizer-kind-select");
+  if (kindSelect) {
+    kindSelect.value = active.kind === "light" ? "light" : "dark";
+  }
+  const delBtn = document.getElementById("customizer-delete-btn");
+  if (delBtn) {
+    delBtn.disabled = !active.isCustom;
+  }
+  const hint = document.getElementById("customizer-hint");
+  if (hint) {
+    hint.textContent = active.isCustom
+      ? "Editing custom theme (saved automatically)"
+      : "Built-in theme: changing any color auto-clones a custom copy";
+  }
+
+  const sectionsEl = document.getElementById("customizer-sections");
+  if (!sectionsEl) return;
+
+  if (!sectionsEl.dataset.built) {
+    const sectionDefs = [
+      { id: "ui", title: "UI & Chrome" },
+      { id: "syntax", title: "Syntax Tokens" },
+      { id: "diff", title: "Diff Highlights" },
+    ];
+
+    sectionsEl.innerHTML = sectionDefs
+      .map((sec) => {
+        const fields = THEME_COLOR_FIELDS.filter((f) => f.section === sec.id);
+        const rows = fields
+          .map((f) => `<div class="color-field-row">
+              <span class="color-field-label" title="${escapeText(f.key)}">${escapeText(f.label)}</span>
+              <span class="color-field-controls">
+                <input type="color" class="color-swatch" data-var="${escapeText(f.key)}" value="#7aa2f7" />
+                <input type="text" class="color-hex" data-var="${escapeText(f.key)}" value="#7aa2f7" spellcheck="false" />
+              </span>
+            </div>`)
+          .join("");
+        return `<div class="customizer-section">
+          <div class="customizer-section-title">${escapeText(sec.title)}</div>
+          ${rows}
+        </div>`;
+      })
+      .join("");
+    sectionsEl.dataset.built = "1";
+  }
+
+  for (const f of THEME_COLOR_FIELDS) {
+    const val = String(active.vars[f.key] || "#ffffff");
+    const swatchVal = /^#[0-9a-fA-F]{6}$/.test(val.trim()) ? val.trim() : "#7aa2f7";
+    const swatch = sectionsEl.querySelector(`.color-swatch[data-var="${f.key}"]`);
+    if (swatch && document.activeElement !== swatch) {
+      swatch.value = swatchVal;
+    }
+    const hexInput = sectionsEl.querySelector(`.color-hex[data-var="${f.key}"]`);
+    if (hexInput && document.activeElement !== hexInput) {
+      hexInput.value = val;
+    }
+  }
+}
+
 function applyAppearance() {
-  const theme = THEMES[state.prefs.theme] || THEMES["tokyo-night"];
+  const theme = resolveTheme(state.prefs.theme, state.prefs.customThemes);
   const rootEl = document.documentElement;
+  rootEl.style.colorScheme = theme.kind === "light" ? "light" : "dark";
   for (const [k, v] of Object.entries(theme.vars)) {
     rootEl.style.setProperty(k, v);
   }
@@ -106,6 +255,7 @@ function applyAppearance() {
   const sizeSlider = document.getElementById("font-size-slider");
   if (sizeSlider) sizeSlider.value = String(size);
 
+  renderThemeSelectOptions();
   const themeSelect = document.getElementById("theme-select");
   if (themeSelect) themeSelect.value = theme.id;
 
@@ -134,6 +284,8 @@ function applyAppearance() {
     scrollEl.classList.toggle("wrap-lines", Boolean(state.prefs.wordWrap));
     scrollEl.classList.toggle("hide-line-numbers", !state.prefs.showLineNumbers);
   }
+
+  renderCustomizer();
 }
 
 function formatBytes(bytes) {
@@ -531,9 +683,7 @@ async function copyActiveContent() {
 }
 
 function buildSkeleton() {
-  const themeOptions = Object.values(THEMES)
-    .map((t) => `<option value="${t.id}">${escapeText(t.label)}</option>`)
-    .join("");
+  const themeOptions = buildThemeOptionsHtml(state.prefs.customThemes);
   const fontOptions = FONT_FAMILIES.map(
     (f) => `<option value="${escapeText(f.id)}">${escapeText(f.label)}</option>`
   ).join("");
@@ -566,6 +716,8 @@ function buildSkeleton() {
           <span class="control-label">Theme</span>
           <select id="theme-select" class="select">${themeOptions}</select>
         </div>
+        <button id="clone-theme-btn" class="btn" title="Copy current theme into a new customizable theme">Copy Theme</button>
+        <button id="customize-theme-btn" class="btn" title="Customize theme colors">Colors</button>
         <div class="control-group" title="Monospace Font Family">
           <span class="control-label">Font</span>
           <select id="font-select" class="select">${fontOptions}</select>
@@ -593,6 +745,27 @@ function buildSkeleton() {
         <label class="checkbox-label"><input id="line-numbers-check" type="checkbox" checked />Lines</label>
         <label class="checkbox-label"><input id="word-wrap-check" type="checkbox" />Wrap</label>
       </div>
+    </div>
+
+    <div id="theme-customizer" class="theme-customizer hidden">
+      <div class="customizer-header">
+        <div class="customizer-title-row">
+          <span class="control-label">Theme Name</span>
+          <input id="customizer-name-input" class="input customizer-name-input" type="text" placeholder="Custom Theme Name" />
+          <select id="customizer-kind-select" class="select" title="Base Light/Dark Mode">
+            <option value="dark">Dark Mode</option>
+            <option value="light">Light Mode</option>
+          </select>
+          <span id="customizer-hint" class="badge"></span>
+        </div>
+        <div class="customizer-title-row">
+          <button id="customizer-clone-btn" class="btn">Duplicate</button>
+          <button id="customizer-export-btn" class="btn" title="Copy theme JSON to clipboard">Copy JSON</button>
+          <button id="customizer-delete-btn" class="btn">Delete</button>
+          <button id="customizer-close-btn" class="btn">Done</button>
+        </div>
+      </div>
+      <div id="customizer-sections" class="customizer-sections"></div>
     </div>
 
     <div class="workspace">
@@ -723,6 +896,86 @@ function wireEvents() {
     persistPrefs({ theme: e.target.value });
   });
 
+  document.getElementById("clone-theme-btn").addEventListener("click", () => {
+    cloneCurrentTheme();
+    state.customizerOpen = true;
+    renderCustomizer();
+  });
+
+  document.getElementById("customize-theme-btn").addEventListener("click", () => {
+    state.customizerOpen = !state.customizerOpen;
+    renderCustomizer();
+  });
+
+  document.getElementById("customizer-close-btn").addEventListener("click", () => {
+    state.customizerOpen = false;
+    renderCustomizer();
+  });
+
+  document.getElementById("customizer-clone-btn").addEventListener("click", () => {
+    cloneCurrentTheme();
+  });
+
+  document.getElementById("customizer-name-input").addEventListener("change", (e) => {
+    const newName = e.target.value.trim();
+    if (!newName) return;
+    const id = ensureEditableCustomTheme();
+    const customThemes = { ...(state.prefs.customThemes || {}) };
+    customThemes[id] = { ...(customThemes[id] || {}), label: newName };
+    persistPrefs({ customThemes });
+  });
+
+  document.getElementById("customizer-kind-select").addEventListener("change", (e) => {
+    const id = ensureEditableCustomTheme();
+    const customThemes = { ...(state.prefs.customThemes || {}) };
+    customThemes[id] = {
+      ...(customThemes[id] || {}),
+      kind: e.target.value === "light" ? "light" : "dark",
+    };
+    persistPrefs({ customThemes });
+  });
+
+  document.getElementById("customizer-delete-btn").addEventListener("click", () => {
+    const active = resolveTheme(state.prefs.theme, state.prefs.customThemes);
+    if (!active.isCustom) return;
+    const customThemes = { ...(state.prefs.customThemes || {}) };
+    delete customThemes[active.id];
+    persistPrefs({ customThemes, theme: "github-dark" });
+    setStatus(`Deleted custom theme "${active.label}"`);
+  });
+
+  document.getElementById("customizer-export-btn").addEventListener("click", async () => {
+    const active = resolveTheme(state.prefs.theme, state.prefs.customThemes);
+    const jsonText = JSON.stringify(
+      { label: active.label, kind: active.kind, vars: active.vars },
+      null,
+      2
+    );
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(jsonText);
+        setStatus(`Copied JSON for "${active.label}"`);
+      }
+    } catch {
+      setStatus("Clipboard unavailable");
+    }
+  });
+
+  const sectionsEl = document.getElementById("customizer-sections");
+  sectionsEl.addEventListener("input", (e) => {
+    const target = e.target;
+    const varKey = target?.dataset?.var;
+    if (!varKey) return;
+    if (target.classList.contains("color-swatch")) {
+      updateCustomThemeColor(varKey, target.value);
+    } else if (target.classList.contains("color-hex")) {
+      const v = target.value.trim();
+      if (/^#[0-9a-fA-F]{6}$/.test(v) || /^rgba?\([^)]+\)$/i.test(v)) {
+        updateCustomThemeColor(varKey, v);
+      }
+    }
+  });
+
   document.getElementById("font-select").addEventListener("change", (e) => {
     persistPrefs({ fontFamily: e.target.value });
   });
@@ -810,7 +1063,15 @@ function hydrateFromToolResult(sc) {
   }
   if (sc.preferences) {
     const local = loadLocalPrefs();
-    state.prefs = { ...DEFAULT_PREFS, ...sc.preferences, ...local };
+    state.prefs = {
+      ...DEFAULT_PREFS,
+      ...sc.preferences,
+      ...local,
+      customThemes: {
+        ...(sc.preferences.customThemes || {}),
+        ...(local.customThemes || {}),
+      },
+    };
     applyAppearance();
   }
   if (sc.activeMode === "diff" || sc.activeMode === "file") {
@@ -880,7 +1141,15 @@ async function boot() {
         const prefRes = await callServer("get_preferences", {});
         if (prefRes?.preferences) {
           const local = loadLocalPrefs();
-          state.prefs = { ...DEFAULT_PREFS, ...prefRes.preferences, ...local };
+          state.prefs = {
+            ...DEFAULT_PREFS,
+            ...prefRes.preferences,
+            ...local,
+            customThemes: {
+              ...(prefRes.preferences.customThemes || {}),
+              ...(local.customThemes || {}),
+            },
+          };
           applyAppearance();
         }
       } catch {
