@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "viewer": {
+      "command": "python",
+      "args": [
+        "-u",
+        "${PLUGIN_ROOT}/server/server.py",
+        "--data_dir=${PLUGIN_DATA}"
+      ]
+    }
+  }
+}
