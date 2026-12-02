@@ -24,6 +24,7 @@ SUPPORTED_PROTOCOL_VERSIONS = (
 MAX_FILE_BYTES = 512 * 1024
 MAX_DIFF_BYTES = 700 * 1024
 
+# Extension-to-language ID lookup table shared with the frontend syntax highlighter.
 EXT_LANGUAGE_MAP = {
     ".c": "c",
     ".h": "cpp",
@@ -37,6 +38,7 @@ EXT_LANGUAGE_MAP = {
     ".tpp": "cpp",
     ".inl": "cpp",
     ".cmake": "cmake",
+    ".go": "go",
     ".py": "python",
     ".pyi": "python",
     ".pyw": "python",
@@ -91,10 +93,14 @@ def _subprocess_kwargs() -> dict[str, Any]:
     return kwargs
 
 
+# Infers a Code Viewer highlighter language key from filename and extension.
 def detect_language(file_path: Path) -> str:
+    """Map exact filenames and extensions to frontend highlighter language IDs."""
     name_lower = file_path.name.lower()
     if name_lower == "cmakelists.txt" or name_lower.endswith(".cmake"):
         return "cmake"
+    if name_lower in ("go.mod", "go.work"):
+        return "gomod"
     if name_lower in ("makefile", "gnumakefile"):
         return "bash"
     return EXT_LANGUAGE_MAP.get(file_path.suffix.lower(), "text")

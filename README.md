@@ -8,7 +8,7 @@ Interactive local source code and git diff viewer packaged as an **Antigravity 2
 - **19 Curated Syntax Themes**: Includes **Dark Fyniks**, **Electric Fyniks**, GitHub Dark / Light, Tokyo Night, Dracula, Catppuccin Mocha, Monokai, Gruvbox Dark, Nord, One Dark, and High-Contrast variants.
 - **Live Theme Cloner & Color Editor**: Clone any built-in theme with **Copy Theme** and customize UI chrome, syntax tokens, and diff colors live via **Colors**.
 - **Monospace Font & Typography Controls**: Choose Cascadia Code, JetBrains Mono, Fira Code, Consolas, Courier New, or any custom installed font, with a `10px`–`28px` size slider, `−` / `+` `1px` step buttons, and line-height selector.
-- **100% Offline Syntax & Diff Engine**: Built-in pure JS/CSS highlighter supporting C/C++, CMake, Python, JavaScript/TypeScript, JSON/JSON5, Markdown, FlatBuffers (`.fbs`), shell scripts, and unified git diffs.
+- **100% Offline Syntax & Diff Engine**: Built-in pure JS/CSS highlighter supporting C/C++, Go (`go` / `go.mod`), CMake, Python, JavaScript/TypeScript, JSON/JSON5, Markdown, FlatBuffers (`.fbs`), shell scripts, and unified git diffs.
 - **Repository Navigation & Persistence**: Quick path bar, collapsible directory tree, git status badges, changed-files tab, line-number toggle, word-wrap toggle, one-click copy, and synced preferences (`localStorage` + `${PLUGIN_DATA}/prefs.json`).
 
 ## Installation
