@@ -1,3 +1,6 @@
+// Copyright 2026 budqst
+// SPDX-License-Identifier: Apache-2.0
+
 import {
   App,
   applyDocumentTheme,

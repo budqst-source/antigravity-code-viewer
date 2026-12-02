@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright 2026 budqst
+# SPDX-License-Identifier: Apache-2.0
 """Zero-dependency MCP server for the Antigravity Code Viewer MCP App."""
 
 from __future__ import annotations

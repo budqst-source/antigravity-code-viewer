@@ -1,3 +1,7 @@
+// Copyright 2026 budqst
+// SPDX-License-Identifier: Apache-2.0
+
+// Escapes HTML metacharacters before emitting syntax-highlighted token spans.
 function escapeHtml(str) {
   return str
     .replace(/&/g, "&amp;")
