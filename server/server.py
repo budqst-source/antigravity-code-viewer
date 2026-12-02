@@ -100,11 +100,11 @@ def detect_language(file_path: Path) -> str:
     return EXT_LANGUAGE_MAP.get(file_path.suffix.lower(), "text")
 
 
+# Resolves the initial repository root from CODE_VIEWER_DEFAULT_ROOT, home directory, or cwd.
 def resolve_default_root() -> str:
+    """Return the initial browse directory when no explicit root argument is provided."""
     candidates = [
         os.environ.get("CODE_VIEWER_DEFAULT_ROOT", ""),
-        r"F:\github\forgecraft",
-        r"F:\GithubRepos\forgecraft",
         str(Path.home()),
     ]
     for candidate in candidates:

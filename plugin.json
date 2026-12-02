@@ -5,7 +5,7 @@
   "description": "Browse local repository source files and git diffs with customizable syntax themes, monospace font families, and exact point-size controls.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
-    "Open Code Viewer to browse F:\\github\\forgecraft",
+    "Open Code Viewer for the current workspace",
     "Show current git diffs in Code Viewer",
     "Open Code Viewer in the side pane"
   ]
